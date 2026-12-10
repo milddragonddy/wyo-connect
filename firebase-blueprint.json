@@ -1,0 +1,227 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user identity profile storing contact hashes and optional personal contact info accessible only to the owner.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name shown to family contacts."
+        },
+        "email": {
+          "type": "string",
+          "description": "Optional Gmail address owned by the user."
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "Optional normalized phone number owned by the user."
+        },
+        "phoneHash": {
+          "type": "string",
+          "description": "SHA-256 hex digest of normalized phone number."
+        },
+        "emailHash": {
+          "type": "string",
+          "description": "SHA-256 hex digest of lowercased Gmail address."
+        },
+        "statusNote": {
+          "type": "string",
+          "description": "Short personal safety status note."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "ContactDirectoryEntry": {
+      "title": "ContactDirectoryEntry",
+      "description": "Privacy-preserving SHA-256 lookup entry mapping a hashed phone number or Gmail to a user UID without exposing raw PII.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "description": "Authenticated UID of the contact owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown when matched."
+        },
+        "lookupType": {
+          "type": "string",
+          "enum": ["PHONE", "EMAIL"],
+          "description": "Whether this SHA-256 key was derived from a phone number or Gmail."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["ownerUid", "displayName", "lookupType", "createdAt", "updatedAt"]
+    },
+    "FamilyChannel": {
+      "title": "FamilyChannel",
+      "description": "Encrypted family or emergency messaging channel restricted to explicit memberUids.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the channel creator."
+        },
+        "channelName": {
+          "type": "string",
+          "description": "Name of the family or group channel."
+        },
+        "keyFingerprint": {
+          "type": "string",
+          "description": "Short SHA-256 fingerprint of the shared E2E passphrase (never the passphrase itself)."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Bounded list (<= 20) of authorized member UIDs."
+        },
+        "lastMessagePreview": {
+          "type": "string",
+          "description": "Redacted or encrypted indicator of latest activity."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["ownerId", "channelName", "keyFingerprint", "memberUids", "createdAt", "updatedAt"]
+    },
+    "ChannelMessage": {
+      "title": "ChannelMessage",
+      "description": "End-to-end encrypted message inside a family channel with denormalized memberUids.",
+      "type": "object",
+      "properties": {
+        "senderUid": {
+          "type": "string",
+          "description": "UID of the sender."
+        },
+        "senderName": {
+          "type": "string",
+          "description": "Display name of the sender."
+        },
+        "ciphertext": {
+          "type": "string",
+          "description": "Base64 AES-256-GCM encrypted payload."
+        },
+        "iv": {
+          "type": "string",
+          "description": "Base64 12-byte random GCM initialization vector."
+        },
+        "transportMode": {
+          "type": "string",
+          "enum": ["CLOUD", "RELAY_FROM_BLUETOOTH", "RELAY_FROM_WIFI_DIRECT"],
+          "description": "Originating transport before cloud sync."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Denormalized member UIDs copied from parent channel."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["senderUid", "senderName", "ciphertext", "iv", "transportMode", "memberUids", "createdAt"]
+    },
+    "CommunityBulletin": {
+      "title": "CommunityBulletin",
+      "description": "Community safety, network, supply, and news bulletin for emergency information flow.",
+      "type": "object",
+      "properties": {
+        "authorUid": {
+          "type": "string",
+          "description": "UID of the bulletin author."
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Display name of the author."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short headline of the bulletin."
+        },
+        "body": {
+          "type": "string",
+          "description": "Detailed safety or news report."
+        },
+        "region": {
+          "type": "string",
+          "description": "Township, city, or region name."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["SAFETY", "NETWORK", "SUPPLY", "NEWS"],
+          "description": "Bulletin category."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["COMMUNITY"],
+          "description": "Visibility scope required for community list queries."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["authorUid", "authorName", "title", "body", "region", "category", "visibility", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile isolated strictly to the owning user."
+    },
+    "/contact_directory/{lookupHash}": {
+      "schema": { "$ref": "#/entities/ContactDirectoryEntry" },
+      "description": "Exact SHA-256 hash lookup index for finding family contacts by known phone or Gmail without exposing PII."
+    },
+    "/channels/{channelId}": {
+      "schema": { "$ref": "#/entities/FamilyChannel" },
+      "description": "Private encrypted family messaging channels."
+    },
+    "/channels/{channelId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChannelMessage" },
+      "description": "Encrypted messages within a family channel."
+    },
+    "/bulletins/{bulletinId}": {
+      "schema": { "$ref": "#/entities/CommunityBulletin" },
+      "description": "Community safety and network news bulletins."
+    }
+  }
+}

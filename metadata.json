@@ -1,0 +1,6 @@
+{
+  "name": "WYO Connect",
+  "description": "Offline-resilient Bluetooth, Wi-Fi Direct, and cloud-synced encrypted emergency family messaging and news relay app.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

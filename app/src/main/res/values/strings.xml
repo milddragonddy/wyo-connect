@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">WYO Connect</string>
+    <string name="brand_subtitle">Wai Yan Oo Technology • Emergency Mesh &amp; Family Relay</string>
+    <string name="sign_in_google">Gmail ဖြင့် အလိုအလျောက်ချိတ်ဆက်မည် (Sign in with Google)</string>
+    <string name="offline_mode_button">အင်တာနက်မရှိဘဲ Offline (Bluetooth / Wi-Fi Direct) သုံးမည်</string>
+    <string name="logo_content_description">WYO Wai Yan Oo Technology logo</string>
+    <string name="nav_family">မိသားစု</string>
+    <string name="nav_mesh">Offline P2P</string>
+    <string name="nav_news">သတင်း</string>
+    <string name="nav_network">ကွန်ယက်</string>
+    <string name="share_apk_title">WYO Connect APK မျှဝေရန်</string>
+    <string name="share_apk_button">APK ဖိုင်ကို Offline မျှဝေမည်</string>
+    <string name="encryption_notice">AES-256-GCM ဖြင့် စာများကို ဖုန်းထဲတွင်သာ ကုဒ်ဝှက်ထားပါသည်။</string>
+</resources>

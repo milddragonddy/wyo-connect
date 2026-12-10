@@ -1,0 +1,213 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidHashId(hash) {
+      return hash is string && hash.size() == 64 && hash.matches('^[a-f0-9]{64}$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+             (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 30)) &&
+             (!('phoneHash' in data) || (data.phoneHash is string && data.phoneHash.size() <= 64)) &&
+             (!('emailHash' in data) || (data.emailHash is string && data.emailHash.size() <= 64)) &&
+             (!('statusNote' in data) || (data.statusNote is string && data.statusNote.size() <= 200)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDirectoryEntry(data) {
+      return data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.lookupType in ['PHONE', 'EMAIL'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChannel(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.channelName is string && data.channelName.size() >= 1 && data.channelName.size() <= 80 &&
+             data.keyFingerprint is string && data.keyFingerprint.size() >= 8 && data.keyFingerprint.size() <= 64 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 20 &&
+             data.memberUids[0] is string &&
+             (!('lastMessagePreview' in data) || (data.lastMessagePreview is string && data.lastMessagePreview.size() <= 160)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChannelMessage(data) {
+      return data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
+             data.ciphertext is string && data.ciphertext.size() >= 1 && data.ciphertext.size() <= 8192 &&
+             data.iv is string && data.iv.size() >= 8 && data.iv.size() <= 64 &&
+             data.transportMode in ['CLOUD', 'RELAY_FROM_BLUETOOTH', 'RELAY_FROM_WIFI_DIRECT'] &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 20 &&
+             data.memberUids[0] is string &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidBulletin(data) {
+      return data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 1500 &&
+             data.region is string && data.region.size() >= 1 && data.region.size() <= 60 &&
+             data.category in ['SAFETY', 'NETWORK', 'SUPPLY', 'NEWS'] &&
+             data.visibility == 'COMMUNITY' &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // 1. Private User Profile (strictly owner-only)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'phoneNumber', 'phoneHash', 'emailHash', 'statusNote', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'phoneNumber', 'phoneHash', 'emailHash', 'statusNote', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // 2. Privacy-Preserving Contact Directory (exact SHA-256 lookup only, never listable)
+    match /contact_directory/{lookupHash} {
+      allow get: if isSignedIn() && isValidHashId(lookupHash);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidHashId(lookupHash) &&
+                       isValidDirectoryEntry(incoming()) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().keys().hasAll(['ownerUid', 'displayName', 'lookupType', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerUid', 'displayName', 'lookupType', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() &&
+                       isValidHashId(lookupHash) &&
+                       isValidDirectoryEntry(incoming()) &&
+                       existing().ownerUid == request.auth.uid &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().lookupType == existing().lookupType &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidHashId(lookupHash) && existing().ownerUid == request.auth.uid;
+    }
+
+    // 3. Encrypted Family Channels
+    match /channels/{channelId} {
+      allow get: if isSignedIn() && isValidId(channelId) && (request.auth.uid in existing().memberUids);
+      allow list: if isSignedIn() && (request.auth.uid in existing().memberUids);
+
+      allow create: if isSignedIn() &&
+                       isValidId(channelId) &&
+                       isValidChannel(incoming()) &&
+                       incoming().ownerId == request.auth.uid &&
+                       (request.auth.uid in incoming().memberUids) &&
+                       incoming().keys().hasAll(['ownerId', 'channelName', 'keyFingerprint', 'memberUids', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'channelName', 'keyFingerprint', 'memberUids', 'lastMessagePreview', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() &&
+                       isValidId(channelId) &&
+                       isValidChannel(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action: Owner updates channel info, members, or key fingerprint
+                         (existing().ownerId == request.auth.uid &&
+                          (existing().ownerId in incoming().memberUids) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['channelName', 'keyFingerprint', 'memberUids', 'lastMessagePreview', 'updatedAt'])) ||
+                         // Action: Member updates latest encrypted preview timestamp on message send
+                         ((request.auth.uid in existing().memberUids) &&
+                          incoming().memberUids == existing().memberUids &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['lastMessagePreview', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(channelId) && existing().ownerId == request.auth.uid;
+
+      // 4. Encrypted Channel Messages (denormalized memberUids for flat list rules)
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(channelId) && isValidId(messageId) && (request.auth.uid in existing().memberUids);
+        allow list: if isSignedIn() && (request.auth.uid in existing().memberUids);
+
+        allow create: if isSignedIn() &&
+                         isValidId(channelId) &&
+                         isValidId(messageId) &&
+                         isValidChannelMessage(incoming()) &&
+                         incoming().senderUid == request.auth.uid &&
+                         (request.auth.uid in incoming().memberUids) &&
+                         incoming().keys().hasAll(['senderUid', 'senderName', 'ciphertext', 'iv', 'transportMode', 'memberUids', 'createdAt']) &&
+                         incoming().keys().hasOnly(['senderUid', 'senderName', 'ciphertext', 'iv', 'transportMode', 'memberUids', 'createdAt']) &&
+                         exists(/databases/$(database)/documents/channels/$(channelId)) &&
+                         (request.auth.uid in get(/databases/$(database)/documents/channels/$(channelId)).data.memberUids) &&
+                         incoming().memberUids == get(/databases/$(database)/documents/channels/$(channelId)).data.memberUids;
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(channelId) && isValidId(messageId) && existing().senderUid == request.auth.uid;
+      }
+    }
+
+    // 5. Community Safety & Network Bulletins
+    match /bulletins/{bulletinId} {
+      allow get: if isSignedIn() && isValidId(bulletinId);
+      allow list: if isSignedIn() && existing().visibility == 'COMMUNITY';
+
+      allow create: if isSignedIn() &&
+                       isValidId(bulletinId) &&
+                       isValidBulletin(incoming()) &&
+                       incoming().authorUid == request.auth.uid &&
+                       incoming().keys().hasAll(['authorUid', 'authorName', 'title', 'body', 'region', 'category', 'visibility', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorUid', 'authorName', 'title', 'body', 'region', 'category', 'visibility', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() &&
+                       isValidId(bulletinId) &&
+                       isValidBulletin(incoming()) &&
+                       existing().authorUid == request.auth.uid &&
+                       incoming().authorUid == existing().authorUid &&
+                       incoming().visibility == existing().visibility &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['authorName', 'title', 'body', 'region', 'category', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(bulletinId) && existing().authorUid == request.auth.uid;
+    }
+  }
+}
