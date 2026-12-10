@@ -41,10 +41,18 @@ jobs:
           fi
           keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android | grep -E "SHA1:|SHA256:" || true
           [ -f .env ] || touch .env
+          [ -f .env.example ] || touch .env.example
           chmod +x gradlew
+          echo "google-services.json present: $(test -f app/google-services.json && echo yes || echo no)"
 
       - name: Build WYO Connect APK
-        run: ./gradlew assembleDebug --no-daemon
+        run: |
+          set -o pipefail
+          if ! ./gradlew assembleDebug --no-daemon --no-configuration-cache --console=plain 2>&1 | tee gradle-build.log; then
+            echo "=== EXACT FAILURE SUMMARY ==="
+            grep -E "Task .* FAILED|^e: |Unresolved reference|FAILURE:|What went wrong:|Execution failed for task|Caused by:" gradle-build.log | tail -n 30 || true
+            exit 1
+          fi
 
       - name: Rename APK clearly
         run: |

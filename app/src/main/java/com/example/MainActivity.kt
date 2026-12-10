@@ -20,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -39,6 +40,7 @@ import com.example.ui.theme.WyoConnectTheme
 import com.example.ui.viewmodel.CloudFamilyViewModel
 import com.example.ui.viewmodel.OfflineMeshViewModel
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -57,20 +59,32 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun AppContent() {
-    var currentUser by rememberSaveable { mutableStateOf(Firebase.auth.currentUser?.uid) }
-    var activeFirebaseUser by androidx.compose.runtime.remember { mutableStateOf(Firebase.auth.currentUser) }
+    val context = LocalContext.current
+    val firebaseAvailable = androidx.compose.runtime.remember(context) {
+        runCatching { FirebaseApp.getApps(context).isNotEmpty() }.getOrDefault(false)
+    }
+    var currentUser by rememberSaveable {
+        mutableStateOf(if (firebaseAvailable) Firebase.auth.currentUser?.uid else null)
+    }
+    var activeFirebaseUser by androidx.compose.runtime.remember {
+        mutableStateOf(if (firebaseAvailable) Firebase.auth.currentUser else null)
+    }
     var offlineGuestMode by rememberSaveable { mutableStateOf(false) }
 
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            activeFirebaseUser = auth.currentUser
-            currentUser = auth.currentUser?.uid
-            if (auth.currentUser != null) {
-                offlineGuestMode = false
+    DisposableEffect(firebaseAvailable) {
+        if (!firebaseAvailable) {
+            onDispose {}
+        } else {
+            val listener = FirebaseAuth.AuthStateListener { auth ->
+                activeFirebaseUser = auth.currentUser
+                currentUser = auth.currentUser?.uid
+                if (auth.currentUser != null) {
+                    offlineGuestMode = false
+                }
             }
+            Firebase.auth.addAuthStateListener(listener)
+            onDispose { Firebase.auth.removeAuthStateListener(listener) }
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
     val offlineViewModel: OfflineMeshViewModel = viewModel(
